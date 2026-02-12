@@ -74,27 +74,26 @@ Rows are posted using indexed field names:
 
 This indexing lets the backend reconstruct the nested array in order.
 
-## Validation Model (Pydantic)
+## Validation Model (Django Forms)
 
-Validation is implemented with Pydantic models in `workers/schemas.py`:
+Validation is implemented with Django `Form` classes in `workers/forms.py`:
 
-- `JobTitle`: requires `value`, optional `value_from`
-- `Worker`: validates worker fields and email format
-- `WorkerDocument`: root wrapper containing `worker`
+- `WorkerForm`: validates top-level worker fields and email format.
+- `JobTitleForm`: validates each dynamic job title row.
 
 Validation is used in both directions:
 
-- On load (`GET`), JSON from `data/worker.json` is validated before rendering.
-- On submit (`POST`), form payload is validated before writing.
+- On load (`GET`), JSON is used to build initial values for Django forms.
+- On submit (`POST`), all bound forms are validated before writing.
 
 ## Write-Back Behavior (POST -> JSON)
 
 Write-back is implemented in `workers/views.py`:
 
 1. `worker_form` receives `POST`.
-2. `_build_worker_payload_from_post` constructs a candidate nested document from form inputs.
-3. `parse_worker_document` validates that payload with `WorkerDocument.model_validate(...)`.
-4. If valid, data is serialized with `model_dump(exclude_none=True)`.
+2. `WorkerForm(request.POST)` validates top-level worker fields.
+3. `_job_title_forms_from_post(...)` creates one `JobTitleForm` per dynamic row using the existing indexed names.
+4. If all forms are valid, `_build_worker_document_from_forms(...)` creates the JSON document.
 5. `save_worker_document` writes the full document to `data/worker.json` using pretty JSON (`indent=2`).
 
 Behavioral details:
@@ -102,7 +101,7 @@ Behavioral details:
 - Empty title rows are skipped.
 - A title row with `has_value_from = 0` is saved as `{ "value": "..." }`.
 - A title row with `has_value_from = 1` is saved as `{ "value": "...", "value_from": "YYYY-MM-DD or empty" }`.
-- `value_from` is omitted entirely when not present (`exclude_none=True`).
+- `value_from` is omitted entirely when not present.
 - Save is full-document replacement (not partial patching of the file).
 
 ### Invalid submission behavior
@@ -138,7 +137,7 @@ Current tests in `workers/tests.py` cover:
 ## Relevant Files
 
 - `workers/views.py`: load, parse, and save JSON
-- `workers/schemas.py`: Pydantic data contract and validation rules
+- `workers/forms.py`: Django form classes used for validation
 - `workers/tests.py`: integration tests for load/validate/write behavior
 - `templates/workers/worker_form.html`: dynamic form UI and client-side row behavior
 - `data/worker.json`: persisted worker data
