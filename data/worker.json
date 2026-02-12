@@ -1,0 +1,21 @@
+{
+  "worker": {
+    "worker_id": "W-1001",
+    "full_name": "Jordan Lee",
+    "email": "jordan.lee@example.com",
+    "department": "Engineering",
+    "job_titles": [
+      {
+        "value": "Software Engineer I",
+        "value_from": "2021-06-01"
+      },
+      {
+        "value": "Software Engineer II",
+        "value_from": "2023-01-15"
+      },
+      {
+        "value": "Senior Software Engineer"
+      }
+    ]
+  }
+}

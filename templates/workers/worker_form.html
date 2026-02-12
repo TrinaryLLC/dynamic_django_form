@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Worker JSON Form</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --ink: #0f1720;
+      --muted: #5b6674;
+      --accent: #0a7a5a;
+      --accent-soft: #e8f5f0;
+      --line: #d7dde4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      line-height: 1.4;
+    }
+    .layout {
+      max-width: 980px;
+      margin: 2rem auto;
+      padding: 0 1rem 2rem;
+      display: grid;
+      gap: 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1rem;
+    }
+    h1, h2 {
+      margin-top: 0;
+    }
+    .status {
+      background: var(--accent-soft);
+      border: 1px solid #9fdac4;
+      color: #06543d;
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .error {
+      background: #fff1f3;
+      border: 1px solid #f3b6c0;
+      color: #7d1325;
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .grid {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      margin-bottom: 1rem;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+    }
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.5rem;
+      background: #fff;
+    }
+    .row-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-end;
+    }
+    .titles {
+      display: grid;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .title-row {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.75rem;
+      background: #fbfdff;
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: 1fr 1fr auto;
+    }
+    .title-row h3 {
+      margin: 0;
+      grid-column: 1 / -1;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.45rem 0.7rem;
+      cursor: pointer;
+      font-weight: 600;
+      background: #fff;
+    }
+    .btn-primary {
+      border-color: #0a6a4d;
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-danger {
+      color: #a4152b;
+      border-color: #e8b4bd;
+      background: #fff6f7;
+    }
+    .value-from-wrap {
+      display: grid;
+      gap: 0.4rem;
+      align-content: end;
+    }
+    .btn-secondary {
+      color: #264f8f;
+      border-color: #bfd1f0;
+      background: #f4f8ff;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    pre {
+      margin: 0;
+      background: #0f1720;
+      color: #e6edf3;
+      border-radius: 8px;
+      padding: 1rem;
+      overflow: auto;
+      font-size: 0.88rem;
+    }
+    @media (max-width: 720px) {
+      .title-row {
+        grid-template-columns: 1fr;
+      }
+      .row-actions {
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="layout">
+    <section class="card">
+      <h1>Worker Form Backed by JSON</h1>
+      <p>Edits in this form are written back to <code>{{ data_file_path }}</code>.</p>
+
+      {% if status_message %}
+      <div class="status">{{ status_message }}</div>
+      {% endif %}
+      {% if error_messages %}
+      <div class="error">
+        {% for error in error_messages %}
+        <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form id="worker-form" method="post">
+        {% csrf_token %}
+        <div class="grid">
+          <div>
+            <label for="worker_id">Worker ID</label>
+            <input id="worker_id" name="worker_id" value="{{ worker.worker_id|default:'' }}" required>
+          </div>
+          <div>
+            <label for="full_name">Full Name</label>
+            <input id="full_name" name="full_name" value="{{ worker.full_name|default:'' }}" required>
+          </div>
+          <div>
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" value="{{ worker.email|default:'' }}" required>
+          </div>
+          <div>
+            <label for="department">Department</label>
+            <input id="department" name="department" value="{{ worker.department|default:'' }}" required>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <h2>Job Titles</h2>
+          <button type="button" id="add-title">Add Job Title</button>
+        </div>
+
+        <input type="hidden" id="job_titles_count" name="job_titles_count" value="{{ job_titles|length }}">
+
+        <div id="job-titles-container" class="titles">
+          {% for job_title in job_titles %}
+          <div class="title-row" data-index="{{ forloop.counter0 }}" data-has-value-from="{% if 'value_from' in job_title %}1{% else %}0{% endif %}">
+            <h3>Job Title <span class="title-number">{{ forloop.counter }}</span></h3>
+            <div>
+              <label>value</label>
+              <input class="value-input" name="job_titles-{{ forloop.counter0 }}-value" value="{{ job_title.value|default:'' }}" required>
+            </div>
+            <div class="value-from-wrap">
+              <input type="hidden" class="has-value-from-input" name="job_titles-{{ forloop.counter0 }}-has_value_from" value="{% if 'value_from' in job_title %}1{% else %}0{% endif %}">
+              <div class="value-from-container">
+                {% if 'value_from' in job_title %}
+                <label>value_from</label>
+                <input type="date" class="value-from-input" name="job_titles-{{ forloop.counter0 }}-value_from" value="{{ job_title.value_from|default:'' }}">
+                <button type="button" class="btn-secondary toggle-value-from">Remove value_from</button>
+                {% else %}
+                <button type="button" class="btn-secondary toggle-value-from">Add value_from</button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn-danger remove-title">Remove</button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <button type="submit" class="btn-primary">Save Worker JSON</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>JSON Preview</h2>
+      <pre id="json-preview">{{ worker_json }}</pre>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("worker-form");
+    const container = document.getElementById("job-titles-container");
+    const countInput = document.getElementById("job_titles_count");
+    const addButton = document.getElementById("add-title");
+    const preview = document.getElementById("json-preview");
+
+    function escapeHtml(value) {
+      return value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function updateCount() {
+      countInput.value = container.querySelectorAll(".title-row").length;
+    }
+
+    function setValueFromState(row, hasValueFrom, valueFrom = "") {
+      row.dataset.hasValueFrom = hasValueFrom ? "1" : "0";
+      const containerEl = row.querySelector(".value-from-container");
+      const hidden = row.querySelector(".has-value-from-input");
+      hidden.value = hasValueFrom ? "1" : "0";
+
+      if (hasValueFrom) {
+        containerEl.innerHTML = `
+          <label>value_from</label>
+          <input type="date" class="value-from-input" value="${escapeHtml(valueFrom)}">
+          <button type="button" class="btn-secondary toggle-value-from">Remove value_from</button>
+        `;
+      } else {
+        containerEl.innerHTML = `
+          <button type="button" class="btn-secondary toggle-value-from">Add value_from</button>
+        `;
+      }
+    }
+
+    function renumberRows() {
+      const rows = container.querySelectorAll(".title-row");
+      rows.forEach((row, index) => {
+        row.dataset.index = String(index);
+        row.querySelector(".title-number").textContent = String(index + 1);
+
+        const valueInput = row.querySelector(".value-input");
+        const hidden = row.querySelector(".has-value-from-input");
+        const valueFromInput = row.querySelector(".value-from-input");
+
+        valueInput.name = `job_titles-${index}-value`;
+        hidden.name = `job_titles-${index}-has_value_from`;
+        if (valueFromInput) {
+          valueFromInput.name = `job_titles-${index}-value_from`;
+        }
+      });
+      updateCount();
+      renderPreview();
+    }
+
+    function createTitleRow(title = "", hasValueFrom = false, valueFrom = "") {
+      const index = container.querySelectorAll(".title-row").length;
+      const row = document.createElement("div");
+      row.className = "title-row";
+      row.dataset.index = String(index);
+      row.dataset.hasValueFrom = hasValueFrom ? "1" : "0";
+      row.innerHTML = `
+        <h3>Job Title <span class="title-number">${index + 1}</span></h3>
+        <div>
+          <label>value</label>
+          <input class="value-input" name="job_titles-${index}-value" value="${escapeHtml(title)}" required>
+        </div>
+        <div class="value-from-wrap">
+          <input type="hidden" class="has-value-from-input" name="job_titles-${index}-has_value_from" value="0">
+          <div class="value-from-container"></div>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn-danger remove-title">Remove</button>
+        </div>
+      `;
+      container.appendChild(row);
+      setValueFromState(row, hasValueFrom, valueFrom);
+      renumberRows();
+    }
+
+    function collectDocument() {
+      const rows = container.querySelectorAll(".title-row");
+      const jobTitles = [];
+      rows.forEach((row) => {
+        const title = row.querySelector(".value-input").value.trim();
+        const hasValueFrom = row.querySelector(".has-value-from-input").value === "1";
+        if (title) {
+          const titleEntry = { value: title };
+          if (hasValueFrom) {
+            const valueFromInput = row.querySelector(".value-from-input");
+            titleEntry.value_from = valueFromInput ? valueFromInput.value.trim() : "";
+          }
+          jobTitles.push(titleEntry);
+        }
+      });
+
+      return {
+        worker: {
+          worker_id: form.worker_id.value.trim(),
+          full_name: form.full_name.value.trim(),
+          email: form.email.value.trim(),
+          department: form.department.value.trim(),
+          job_titles: jobTitles
+        }
+      };
+    }
+
+    function renderPreview() {
+      preview.textContent = JSON.stringify(collectDocument(), null, 2);
+    }
+
+    addButton.addEventListener("click", () => createTitleRow());
+
+    container.addEventListener("click", (event) => {
+      if (!event.target.classList.contains("remove-title")) {
+        if (event.target.classList.contains("toggle-value-from")) {
+          const row = event.target.closest(".title-row");
+          const currentlyHas = row.querySelector(".has-value-from-input").value === "1";
+          setValueFromState(row, !currentlyHas);
+          renumberRows();
+        }
+        return;
+      }
+      event.target.closest(".title-row").remove();
+      renumberRows();
+    });
+
+    form.addEventListener("input", renderPreview);
+    renderPreview();
+    updateCount();
+  </script>
+</body>
+</html>
